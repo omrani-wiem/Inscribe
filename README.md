@@ -1,10 +1,15 @@
 # InkScribe AI
 
-Plateforme d'analyse d'avis clients : lecture d'avis **manuscrits** par OCR, analyse de sentiment, thèmes et mots-clés par IA, collecte par **QR code** et tableau de bord.
+InkScribe AI est une application web de gestion des avis clients destinée aux établissements. Elle transforme des avis manuscrits (photos ou PDF) et des avis envoyés par formulaire en données structurées : transcription, sentiment, thèmes, mots-clés et indicateurs consultables dans un tableau de bord.
+
+Le projet réunit une interface React, une API Spring Boot, PostgreSQL et des fournisseurs externes d'OCR et d'IA. Les responsables peuvent aussi partager un QR code pour recueillir des avis publics et recevoir un digest hebdomadaire par e-mail.
+
+Pour une description technique plus détaillée, consulter [DOCUMENTATION_PROJET.md](DOCUMENTATION_PROJET.md).
 
 ## Sommaire
 
 - [Fonctionnalités](#fonctionnalités)
+- [Fonctionnement](#fonctionnement)
 - [Captures d'écran](#captures-décran)
 - [Architecture](#architecture)
 - [Structure du projet](#structure-du-projet)
@@ -18,12 +23,23 @@ Plateforme d'analyse d'avis clients : lecture d'avis **manuscrits** par OCR, ana
 
 ## Fonctionnalités
 
-- **Import d'avis manuscrits** : photos, capture caméra ou PDF multi-pages, puis OCR (OCR.space, Mistral, Gemini) et analyse IA.
-- **Collecte par QR code** : un formulaire public par établissement, analysé automatiquement à la soumission.
-- **Analyse** : sentiment, thèmes, mots-clés positifs et négatifs, réponse client suggérée.
+- **Import et collecte** : photos, capture caméra, PDF multi-pages ou formulaire public associé à l'établissement et accessible par QR code.
+- **OCR et analyse IA** : Gemini peut analyser l'image directement ; Mistral OCR et OCR.space transcrivent l'image avant l'analyse textuelle. Groq est disponible pour l'analyse de texte, pas pour la vision.
+- **Résultats** : transcription, sentiment, thèmes, note éventuelle, résumé, confiance, mots-clés positifs/négatifs et brouillon de réponse.
 - **Tableau de bord** : tendances, alertes sur le taux d'avis négatifs, détection de doublons, filtres.
-- **Digest hebdomadaire** envoyé par e-mail par le backend (chaque lundi à 8h, fuseau Africa/Tunis).
-- **Import / export** CSV et JSON, comptes multi-établissements.
+- **Gestion des avis** : correction, réanalyse, tags, recherche et import/export CSV/JSON.
+- **Comptes** : les avis et les réglages sont isolés par compte ; authentification à deux facteurs TOTP disponible.
+- **Digest hebdomadaire** : rapport envoyé le lundi à 8 h, heure de Tunis, si l'option et le service e-mail sont configurés.
+
+## Fonctionnement
+
+1. Le responsable crée un compte lié à son établissement et vérifie son adresse e-mail.
+2. Il importe une photo/PDF ou partage le QR code de son formulaire public.
+3. Le navigateur envoie la demande à l'API Spring Boot. Le backend choisit le fournisseur configuré, extrait le texte si nécessaire, puis structure l'analyse.
+4. Les avis et réglages sont enregistrés dans PostgreSQL et affichés dans les vues de gestion et d'analyse.
+5. Le responsable peut corriger ou réanalyser un avis, exporter ses données et configurer le digest hebdomadaire.
+
+Les appels aux fournisseurs OCR/IA partent du backend. Leurs clés se configurent dans l'application et sont stockées chiffrées.
 
 ## Captures d'écran
 
@@ -65,20 +81,27 @@ Plateforme d'analyse d'avis clients : lecture d'avis **manuscrits** par OCR, ana
 
 ```mermaid
 flowchart LR
-  U[Navigateur React] --> N[nginx]
-  C[Client via QR code] --> N
-  N -->|/api| B[Spring Boot]
-  B --> P[(PostgreSQL)]
-  B --> AI[OCR.space / Mistral / Gemini]
-  B --> M[SMTP]
+  Manager[Responsable] --> Browser[Navigateur React]
+  Customer[Client via QR] --> Browser
+  Browser -->|Production : /api| Nginx[nginx]
+  Nginx -->|Proxy| API[API Spring Boot]
+  Browser -->|Développement : port 8080| API
+  API --> DB[(PostgreSQL)]
+  API --> OCR[Gemini Vision / Mistral OCR / OCR.space]
+  API --> LLM[Gemini / Mistral / Groq]
+  API --> Mail[Serveur SMTP]
+  Browser --> Local[Transformers.js : secours pour réanalyse texte]
 ```
+
+En production, nginx sert le frontend compilé et relaie `/api` vers le backend. En développement, Vite sert le frontend sur le port `3000` et le navigateur appelle le backend sur le port `8080`. PostgreSQL conserve les comptes, les avis et les réglages.
 
 | Couche | Technologies |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Material Web, pdf.js, transformers.js |
-| Backend | Java 21, Spring Boot 4, Spring Security, JPA |
-| Données | PostgreSQL 16 (jsonb pour listes et objets) |
-| Déploiement | Docker Compose, nginx, Caddy (HTTPS, en amont) |
+| Frontend | React 19, TypeScript 5.6, Vite 6, Material Web 2, PDF.js, Transformers.js |
+| Backend | Java 21, Spring Boot 4.1, Spring MVC, Spring Security, Spring Data JPA, Spring Mail |
+| Données | PostgreSQL 16, Hibernate/JPA, JSONB |
+| OCR et IA | Google Gemini, Mistral, OCR.space, Groq (texte uniquement) |
+| Déploiement et CI | Docker Compose, nginx, GitHub Actions ; reverse proxy HTTPS externe facultatif (ex. Caddy) |
 
 ## Structure du projet
 
@@ -93,7 +116,9 @@ flowchart LR
 │       ├── SecurityConfig, RateLimitFilter
 │       └── CryptoService, Totp, KeyStore
 ├── frontend/                 SPA React (Vite)
-│   └── src/pages/            Analyzer, Overview, Analytics, FeedbackTable, Settings, …
+│   ├── src/pages/            Analyzer, Overview, Analytics, FeedbackTable, Settings, …
+│   └── src/utils/            OCR/PDF, prétraitement, import/export, QR code
+├── DOCUMENTATION_PROJET.md   documentation technique détaillée
 ├── docker-compose.yml        stack locale (db + backend + web)
 ├── docker-compose.prod.yml   stack de production
 └── .github/workflows/ci.yml  tests backend, build frontend, build Docker
@@ -103,14 +128,17 @@ flowchart LR
 
 Prérequis : Docker et Docker Compose.
 
-```bash
+```powershell
 git clone https://github.com/omrani-wiem/Inscribe.git
 cd Inscribe
-cp .env.example .env      # puis remplir les secrets (voir ci-dessous)
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Ouvrir .env et définir DB_PASSWORD, JWT_SECRET et ENC_KEY
 docker compose up --build
 ```
 
-Ouvrir <http://localhost:8081>.
+Sous macOS/Linux ou Git Bash, utilisez `cp .env.example .env` à la place de `Copy-Item`. Remplacez les valeurs d'exemple dans `.env` par des secrets locaux avant le démarrage.
+
+Ouvrir <http://localhost:8081>. Docker Compose démarre PostgreSQL, l'API et nginx qui sert le frontend.
 
 Sans SMTP configuré, les codes envoyés par e-mail (vérification, réinitialisation) s'affichent dans les logs :
 
@@ -126,9 +154,9 @@ Les variables se définissent dans `.env` à la racine :
 |---|---|
 | `DB_PASSWORD` | Mot de passe PostgreSQL |
 | `JWT_SECRET` | Secret de signature des jetons JWT (HS256), long et aléatoire |
-| `ENC_KEY` | Clé de chiffrement AES-256-GCM (secret 2FA, clés API des services IA) |
+| `ENC_KEY` | Secret de chiffrement des secrets stockés (32 caractères minimum) |
 | `MAIL_USER`, `MAIL_PASSWORD` | Identifiants SMTP |
-| `MAIL_ENABLED`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM` | Options SMTP (par défaut : désactivé, `smtp.resend.com:587`) |
+| `MAIL_ENABLED`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_FROM` | Options SMTP ; avec Compose, l'envoi est désactivé par défaut |
 | `DOMAIN` | Nom de domaine (utilisé en production pour CORS) |
 
 Générer des secrets robustes :
@@ -138,29 +166,33 @@ openssl rand -base64 48   # JWT_SECRET
 openssl rand -base64 32   # ENC_KEY
 ```
 
-Les clés des services IA (OCR.space, Mistral, Gemini) se saisissent depuis l'interface, dans les paramètres. Elles sont stockées chiffrées et jamais renvoyées au navigateur.
+Les clés des services IA se configurent dans **Settings** : OCR.space, Mistral, Gemini et Groq. Groq sert uniquement à l'analyse de texte. Les clés sont stockées chiffrées et ne sont pas renvoyées au navigateur.
 
 > Ne commitez jamais votre fichier `.env`. Changez `ENC_KEY` et `JWT_SECRET` avant tout déploiement : la valeur de développement par défaut n'est pas sûre.
 
 ## Développement
 
-Backend (nécessite une base PostgreSQL accessible) :
+Le mode développement nécessite PostgreSQL accessible sur `localhost:5432`, avec une base `inkscribe` et un utilisateur `postgres`. Le backend attend également les variables `JWT_SECRET` et `ENC_KEY` ; `DB_PASSWORD` est le mot de passe de cet utilisateur. Ne remplacez pas `application.properties` par le fichier d'exemple, qui ne contient pas toute la configuration de la base.
 
-```bash
+Dans PowerShell, définir les variables puis démarrer le backend :
+
+```powershell
+$env:DB_PASSWORD = "<mot-de-passe-postgres>"
+$env:JWT_SECRET = "<secret-aleatoire>"
+$env:ENC_KEY = "<secret-aleatoire-de-32-caracteres-ou-plus>"
 cd backend
-cp src/main/resources/application.properties.example src/main/resources/application.properties
-./mvnw spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
 
-Frontend :
+Dans un second terminal, démarrer le frontend (Node.js 22 recommandé) :
 
-```bash
+```powershell
 cd frontend
 npm ci
 npm run dev
 ```
 
-Build de production du frontend : `npm run build`.
+Vite s'ouvre sur <http://localhost:3000> et appelle l'API sur le port `8080`. Pour compiler le frontend : `npm run build`.
 
 ## Déploiement en production
 
@@ -185,6 +217,7 @@ Cette configuration restreint CORS à `https://${DOMAIN}`. Prévoir un reverse p
 cd backend && ./mvnw test
 ```
 
+- Sous Windows PowerShell, utiliser `cd backend` puis `.\mvnw.cmd test`.
 - **Unitaires** : TOTP contre les vecteurs officiels de la RFC 6238, chiffrement, limitation de débit.
 - **Intégration** sur un vrai PostgreSQL : inscription, vérification d'e-mail, blocage, isolation des comptes, 2FA, formulaire public, chiffrement des clés.
 
