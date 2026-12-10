@@ -5,6 +5,7 @@ Plateforme d'analyse d'avis clients : lecture d'avis **manuscrits** par OCR, ana
 ## Sommaire
 
 - [Fonctionnalités](#fonctionnalités)
+- [Captures d'écran](#captures-décran)
 - [Architecture](#architecture)
 - [Structure du projet](#structure-du-projet)
 - [Démarrage rapide](#démarrage-rapide)
@@ -23,6 +24,42 @@ Plateforme d'analyse d'avis clients : lecture d'avis **manuscrits** par OCR, ana
 - **Tableau de bord** : tendances, alertes sur le taux d'avis négatifs, détection de doublons, filtres.
 - **Digest hebdomadaire** envoyé par e-mail par le backend (chaque lundi à 8h, fuseau Africa/Tunis).
 - **Import / export** CSV et JSON, comptes multi-établissements.
+
+## Captures d'écran
+
+### Tableau de bord
+
+![Vue d'ensemble — partie 1](images/overview_partie1.png)
+
+![Vue d'ensemble — partie 2](images/overview_partie2.png)
+
+### Analyse OCR
+
+![Analyseur OCR](images/Analyser.png)
+
+### Gestion des avis
+
+![Liste des avis](images/All_feedback.png)
+
+### Analyses
+
+![Analyses — partie 1](images/Analytics_partie1.png)
+
+![Analyses — partie 2](images/Analytics_partie2.png)
+
+![Analyses — partie 3](images/Analytics_partie3.png)
+
+### Intégrations
+
+![Intégrations — partie 1](images/Integration-partie1.png)
+
+![Intégrations — partie 2](images/integration_partie2.png)
+
+### Réglages
+
+![Réglages — partie 1](images/settings.png)
+
+![Réglages — partie 2](images/settings2.png)
 
 ## Architecture
 
